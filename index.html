@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Forest Story Wiki</title>
+<style>
+:root{
+  --bg:#0b1a12;
+  --panel:#10261a;
+  --card:#163527;
+  --text:#e9f5ee;
+  --muted:#9bb7a7;
+  --accent:#6fcf97;
+  --accent2:#4aa377;
+  --border:#1f4a35;
+}
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{
+  margin:0;
+  height:100vh;
+  display:grid;
+  grid-template-columns:260px 1fr 360px;
+  background:radial-gradient(circle at top,#173f2c,var(--bg));
+  color:var(--text)
+}
+aside{
+  background:rgba(8,20,14,.9);
+  border-right:1px solid var(--border);
+  padding:1rem;
+  overflow-y:auto
+}
+main{padding:2rem;overflow-y:auto}
+#graph{border-left:1px solid var(--border);background:linear-gradient(180deg,#0f2419,#08140e)}
+h1{font-size:1.1rem;margin-bottom:.8rem}
+button{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border:none;color:#062416;padding:.55rem .9rem;border-radius:999px;cursor:pointer
+}
+.list div{
+  padding:.45rem .6rem;border-radius:10px;cursor:pointer;color:var(--muted)
+}
+.list div.active,.list div:hover{background:var(--card);color:var(--text)}
+.card{
+  background:linear-gradient(180deg,var(--card),#0f261c);
+  border:1px solid var(--border);
+  border-radius:22px;
+  padding:1.6rem;
+  max-width:900px;
+  box-shadow:0 20px 60px rgba(0,0,0,.5)
+}
+label{display:block;margin-top:1rem;font-size:.8rem;color:var(--muted)}
+input,textarea{
+  width:100%;background:#0b1f15;border:1px solid var(--border);
+  border-radius:14px;padding:.6rem;color:var(--text);margin-top:.3rem
+}
+textarea{min-height:150px}
+.type-pills{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.4rem}
+.type-pills span{
+  padding:.35rem .7rem;border-radius:999px;border:1px solid var(--border);
+  cursor:pointer;color:var(--muted)
+}
+.type-pills .active{background:var(--accent);color:#062416;border-color:transparent}
+svg{width:100%;height:100%}
+.node{fill:var(--accent);cursor:pointer;transition:r .2s}
+.node:hover{r:8}
+.link{stroke:#6fcf97;stroke-width:1.2;opacity:.45}
+.node-label{fill:#e9f5ee;font-size:11px;pointer-events:none}
+</style>
+</head>
+<body>
+<aside>
+  <h1>🌲 Forest Wiki</h1>
+  <button onclick="newEntry()">+ New Entry</button>
+  <div class="list" id="entryList"></div>
+</aside>
+<main>
+  <div class="card" id="editor"><p style="color:var(--muted)">Select or create an entry.</p></div>
+</main>
+<div id="graph"><svg id="graphSvg"></svg></div>
+<script>
+let entries=JSON.parse(localStorage.getItem('entries')||'[]');
+let positions=JSON.parse(localStorage.getItem('positions')||'{}');
+let current=null;
+
+function save(){
+  localStorage.setItem('entries',JSON.stringify(entries));
+  localStorage.setItem('positions',JSON.stringify(positions));
+  renderList();renderGraph();
+}
+
+function renderList(){
+  const el=document.getElementById('entryList');el.innerHTML='';
+  entries.forEach(e=>{
+    const d=document.createElement('div');
+    d.textContent=`${e.type}: ${e.title||'Unnamed'}`;
+    if(e.id===current)d.classList.add('active');
+    d.onclick=()=>openEntry(e.id);el.appendChild(d);
+  })
+}
+
+function newEntry(){
+  const id=Date.now();
+  entries.push({id,type:'Character',title:'',content:''});
+  positions[id]={x:80+Math.random()*200,y:80+Math.random()*400};
+  current=id;save();openEntry(id);
+}
+
+function openEntry(id){
+  current=id;const e=entries.find(x=>x.id===id);if(!e)return;
+  document.getElementById('editor').innerHTML=`
+  <h2>Edit Entry</h2>
+  <label>Type</label>
+  <div class="type-pills">${['Character','Creature','Magic','Place','Lore'].map(t=>`<span class="${e.type===t?'active':''}" onclick="update('type','${t}')">${t}</span>`).join('')}</div>
+  <label>Title<input value="${e.title}" oninput="update('title',this.value)"></label>
+  <label>Content (F9 → [[link]])<textarea id="contentBox" oninput="update('content',this.value)">${e.content}</textarea></label>
+  <button onclick="removeEntry()" style="margin-top:1rem">Delete</button>`;
+  renderList();
+}
+
+function update(f,v){const e=entries.find(x=>x.id===current);if(!e)return;e[f]=v;save();}
+function removeEntry(){entries=entries.filter(e=>e.id!==current);delete positions[current];current=null;save();document.getElementById('editor').innerHTML='Deleted.'}
+
+/* F9 shortcut */
+document.addEventListener('keydown',e=>{
+  if(e.key==='F9'){
+    const ta=document.getElementById('contentBox');
+    if(!ta)return;e.preventDefault();
+    const s=ta.selectionStart;
+    ta.value=ta.value.slice(0,s)+'[[ ]]'+ta.value.slice(s);
+    ta.selectionStart=ta.selectionEnd=s+2;
+    update('content',ta.value);
+  }
+});
+
+/* Graph with gentle animation */
+function renderGraph(){
+  const svg=document.getElementById('graphSvg');svg.innerHTML='';
+  entries.forEach(e=>{
+    const pos=positions[e.id];
+    (e.content.match(/\[\[(.*?)\]\]/g)||[]).forEach(l=>{
+      const name=l.replace(/\[|\]/g,'');
+      const t=entries.find(x=>x.title===name);
+      if(t){
+        const tp=positions[t.id];
+        const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1',pos.x);line.setAttribute('y1',pos.y);
+        line.setAttribute('x2',tp.x);line.setAttribute('y2',tp.y);
+        line.setAttribute('class','link');svg.appendChild(line);
+      }
+    })
+  });
+  entries.forEach(e=>{
+    const pos=positions[e.id];
+    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',pos.x);c.setAttribute('cy',pos.y);c.setAttribute('r',6);
+    c.setAttribute('class','node');c.onclick=()=>openEntry(e.id);
+    svg.appendChild(c);
+    const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',pos.x+8);t.setAttribute('y',pos.y+4);
+    t.setAttribute('class','node-label');t.textContent=e.title;
+    svg.appendChild(t);
+  });
+}
+
+renderList();renderGraph();
+</script>
+</body>
+</html>
